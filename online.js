@@ -1,9 +1,19 @@
 /* Public keys only. Authorization is enforced by database and Storage policies. */
+// A guest invitation can be shared as #invite=ENCODED_CODE.
+// Strip it before initializing Supabase; do not persist or log the code.
+const inviteFromLink=(()=>{
+ const fragment=location.hash.slice(1);
+ if(!fragment.startsWith('invite='))return '';
+ const value=new URLSearchParams(fragment).get('invite')||'';
+ history.replaceState(history.state,'',location.pathname+location.search);
+ return value.length<=128?value:'';
+})();
 const db=window.supabase?.createClient('https://hlypoqoyvirdxfajcfik.supabase.co','sb_publishable_CdzohLwrL-C1n_8BV84pkA_NxfL1u9N');
 let sessionUser=null, captchaToken='',widgetId=null,adminMode=false,isAdmin=false,adminRows=[],refreshTimer=null,mediaUrls=[];
 function check(r){if(r.error)throw Error(r.error.message);return r.data}
 const status=t=>{$('gateStatus').textContent=t};
-function onTurnstileLoad(){widgetId=turnstile.render('#captchaBox',{sitekey:'0x4AAAAAAGyueV_X-yG28Vb5',theme:'dark',callback:t=>{captchaToken=t;$('accessSubmit').disabled=false;status('Всё готово, вводи код!')},'expired-callback':()=>{captchaToken='';$('accessSubmit').disabled=true;status('Проверка истекла, повтори её.');turnstile.reset(widgetId)},'error-callback':()=>{captchaToken='';$('accessSubmit').disabled=true;status('Не удалось загрузить CAPTCHA. Проверь соединение и обнови страницу.')}})}
+if(inviteFromLink){$('inviteCode').value=inviteFromLink;status('Приглашение получено! Пройди проверку и нажми кнопку входа.');}
+function onTurnstileLoad(){widgetId=turnstile.render('#captchaBox',{sitekey:'0x4AAAAAAGyueV_X-yG28Vb5',theme:'dark',callback:t=>{captchaToken=t;$('accessSubmit').disabled=false;status($('inviteCode').value?'Всё готово, нажми кнопку входа!':'Всё готово, вводи код!')},'expired-callback':()=>{captchaToken='';$('accessSubmit').disabled=true;status('Проверка истекла, повтори её.');turnstile.reset(widgetId)},'error-callback':()=>{captchaToken='';$('accessSubmit').disabled=true;status('Не удалось загрузить CAPTCHA. Проверь соединение и обнови страницу.')}})}
 window.onTurnstileLoad=onTurnstileLoad;
 function resetCaptcha(){captchaToken='';$('accessSubmit').disabled=true;if(widgetId!==null)turnstile.reset(widgetId)}
 $('adminMode').onclick=()=>{adminMode=!adminMode;$('inviteCode').placeholder=adminMode?'Одноразовый код именинницы':'Код от Леры';$('adminMode').textContent=adminMode?'← Вход гостя':'♛ Вход именинницы';$('inviteCode').value='';status(adminMode?'Введи отдельный код администратора.':'Введи приглашение от Леры.')};
@@ -19,7 +29,7 @@ async function privateMedia(){
  const audioFiles=Array.from({length:18},(_,i)=>'track_'+String(i+1).padStart(2,'0')+'.mp3');
  const available=audioFiles.filter(n=>names.has(n));if(available.length){const signed=check(await bucket.createSignedUrls(available,7200));const urls=new Map(signed.map(x=>[x.path,x.signedUrl]));tracks.forEach((t,i)=>{t.src=urls.get(audioFiles[i])||''});loadTrack(0)}
 }
-async function enterSite(){live=true; $('privatePage').hidden=false;$('privatePage').inert=false;$('accessGate').hidden=true;try{count((await api('visit',{})).count);renderComments(await api('comments'));}catch(e){$('commentMsg').textContent='Ошибка подключения: '+e.message;console.error(e)}
+async function enterSite(){$('inviteCode').value='';live=true; $('privatePage').hidden=false;$('privatePage').inert=false;$('accessGate').hidden=true;try{count((await api('visit',{})).count);renderComments(await api('comments'));}catch(e){$('commentMsg').textContent='Ошибка подключения: '+e.message;console.error(e)}
  try{await privateMedia()}catch(e){$('albumCount').textContent='Не удалось загрузить фото';console.error(e)}
  try{isAdmin=check(await db.rpc('squad_is_admin'));$('adminPanel').hidden=!isAdmin;if(isAdmin)await refreshAdmin()}catch(e){console.warn('Админка:',e)}
  try{const r=check(await db.from('rsvp').select('name,answer,note,song').eq('user_id',sessionUser.id).maybeSingle());if(r){for(const [k,v] of Object.entries(r))$('rsvpForm').elements[k].value=v;$('rsvpMsg').textContent='Твой ответ уже сохранён. Его можно обновить.'}}catch(e){console.warn(e)}
