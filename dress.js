@@ -119,8 +119,8 @@ function accessory(g,i){
 function bgDecor(){
   return px(0,0,24,36,'#34104b')+px(1,1,22,34,'#43125d')+px(2,2,20,32,'#5a1b77')+star(4,6,'#fab940')+star(20,10,'#ffdff5')+star(5,31,'#f776b0')+star(19,28,'#d8ed48');
 }
-function renderDoll(g,arr,label='Пиксельная кукла'){
-  const doll='<g transform="translate(0 1)">'+bodyBase(g)+hair(g,arr[0])+top(g,arr[1])+bottom(g,arr[2])+shoes(g,arr[3])+accessories.map(i=>accessory(g,i)).join('')+'</g>';
+function renderDoll(g,arr,label='Пиксельная кукла',acc=accessories){
+  const doll='<g transform="translate(0 1)">'+bodyBase(g)+hair(g,arr[0])+top(g,arr[1])+bottom(g,arr[2])+shoes(g,arr[3])+acc.map(i=>accessory(g,i)).join('')+'</g>';
   const inner=bgDecor()+shadow()+doll;
   return svgWrap(inner,label);
 }
@@ -135,7 +135,17 @@ function draw(){
     let r=el('div',null,'dress-row');r.append(el('b',names[k]+(k===4?' (можно несколько)':' (4)')));
     let grid=el('div',null,'dress-choices');group.forEach((v,i)=>{let b=el('button');b.type='button';b.setAttribute('aria-pressed',String(k===4?accessories.includes(i):items[k]===i));b.innerHTML=itemPreview(sex,k,i);b.append(document.createTextNode(v));b.onclick=()=>{if(k===4){accessories=accessories.includes(i)?accessories.filter(j=>j!==i):[...accessories,i].sort((a,b)=>a-b)}else items[k]=i;draw();$('dressOptions').children[k].querySelectorAll('button')[i]?.focus()};grid.append(b)});r.append(grid);if(k===4){let clear=el('button','Снять все аксессуары','clear-accessories');clear.type='button';clear.disabled=!accessories.length;clear.onclick=()=>{accessories=[];draw()};r.append(clear)}root.append(r)})
 }
- function open(){ draw(); $('dressStatus').textContent=''; if(!dlg.open) dlg.showModal(); }
+
+ const shareForm=$('dressShareForm'), shareSubmit=shareForm.querySelector('button[type=submit]');
+ const maskOf=arr=>arr.reduce((m,i)=>m|(1<<i),0);
+ const describe=(g,arr,acc)=>arr.map((x,k)=>labels[g][k][x]).concat(acc.length?acc.map(i=>labels[g][4][i]):['Без аксессуаров']).join(' · ');
+ window.renderSharedLook=(g,arr,mask)=>{const card=el('div',null,'shared-look');const acc=[0,1,2,3].filter(i=>mask&(1<<i));const art=el('div');art.innerHTML=renderDoll(g,arr,'Пиксельный образ гостя',acc);const info=el('div',null,'look-details');info.append(el('strong','★ Мой образ на днюху ★'),el('span',describe(g,arr,acc)));card.append(art.firstElementChild,info);return card;};
+ let shareLook=null;
+ function hideShare(){shareForm.hidden=true;shareLook=null;}
+ $('dressShare').onclick=()=>{shareLook={sex,items:items.slice(),mask:maskOf(accessories)};shareForm.hidden=false;$('dressShareStatus').textContent='';$('dressSharePreview').replaceChildren(window.renderSharedLook(shareLook.sex,shareLook.items,shareLook.mask));if(!$('dressShareName').value)$('dressShareName').value=$('commentForm').elements.name.value||$('rsvpForm').elements.name.value||'';shareForm.scrollIntoView({block:'nearest'});$('dressShareName').focus({preventScroll:true});};
+ $('dressShareCancel').onclick=hideShare;
+ shareForm.onsubmit=async e=>{e.preventDefault();if(!shareLook||shareSubmit.disabled)return;const name=$('dressShareName').value.trim(),note=$('dressShareNote').value.trim();if(!name){$('dressShareStatus').textContent='Введи свой ник.';return}const snapshot=shareLook;const message=`[LOOK:${snapshot.sex}:${snapshot.items.join('')}:${snapshot.mask}] ${note||'Мой лук на днюху ;3'}`;shareSubmit.disabled=true;try{if(!live)throw Error('Сначала войди на сайт.');await api('comment',{name,message,parent:null});hideShare();$('dressShareNote').value='';dlg.close();$('commentMsg').textContent='Твой образ опубликован! ;3';$('guestbook').scrollIntoView({behavior:'smooth'});try{renderComments(await api('comments'))}catch(err){console.warn('Запись сохранена; обновление стенки:',err)}}catch(err){$('dressShareStatus').textContent=err.message}finally{shareSubmit.disabled=false}};
+ function open(){ hideShare(); draw(); $('dressStatus').textContent=''; if(!dlg.open) dlg.showModal(); }
  $('promoSlay').onclick=open;
  $('dressOpen').onclick=open;
  $('dressClose').onclick=()=>dlg.close();
